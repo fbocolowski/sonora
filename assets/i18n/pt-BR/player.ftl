@@ -87,6 +87,8 @@ play-resume = Retomar
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = Outro codec
+player-quality-lossless = { $codec } { $depth }-bit · { $rate }
+player-quality-lossy = { $codec } { $bitrate } · { $rate }
 
 # lyrics
 lyrics-title = Letras

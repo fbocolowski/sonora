@@ -299,7 +299,7 @@ impl DeviceSelection {
         Self {
             chosen: None,
             rate: None,
-            match_rate: false,
+            match_rate: cfg!(target_os = "linux"),
             track_rate: None,
             buffer: None,
             failed: Vec::new(),
@@ -1502,32 +1502,50 @@ fn wait_until_released(id: &str) {
 }
 
 /// The stream on a direct device, if one is open, as `Device::info` reads it now.
-fn active_direct() -> Option<DeviceInfo> {
+fn active_rate_switchable() -> Option<DeviceInfo> {
     let open = ACTIVE_DEVICE
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .upgrade()?;
-    Some(open.info()).filter(|info| info.direct)
+    Some(open.info()).filter(|info| {
+        info.direct || (cfg!(target_os = "linux") && info.rates.len() > 1)
+    })
 }
 
-/// Runs the direct device at the rate a track made at `track` Hz plays best at, when following
-/// the track's rate is on. The stream on it reopens at the new rate. A device that refuses leaves
-/// everything as it was, so the track is resampled to the rate it runs at.
+/// Runs the output device at the rate a track made at `track` Hz plays best at, when following
+/// the track's rate is on. The stream reopens at the new rate on direct devices and on Linux
+/// sound servers that expose multiple sample rates (such as PipeWire). A device that refuses
+/// leaves everything as it was, so the track is resampled to the rate it runs at.
 pub(crate) fn follow_track_rate(track: u32) {
-    let Some(open) = active_direct() else {
-        return;
-    };
+    let open = active_rate_switchable();
     {
         let mut selection = DeviceSelection::lock();
         if !selection.match_rate {
             return;
         }
-        let Some(wanted) = output_hog::pick_rate(track, &open.rates) else {
+        let wanted = match &open {
+            Some(info) => output_hog::pick_rate(track, &info.rates),
+            // Before the first stream opens on Linux, remember the track's rate so the initial
+            // stream opens straight at the track's native rate without resampling.
+            None if cfg!(target_os = "linux")
+                && ACTIVE_DEVICE
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .upgrade()
+                    .is_none() =>
+            {
+                Some(track)
+            }
+            None => None,
+        };
+        let Some(wanted) = wanted else {
             return;
         };
         selection.track_rate = Some(wanted);
     }
-    reopen_at_wanted();
+    if open.is_some() {
+        reopen_at_wanted();
+    }
 }
 
 /// Opens devices at `rate` from now on where they offer it, or at the rate they run at when

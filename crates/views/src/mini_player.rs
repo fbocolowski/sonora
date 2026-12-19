@@ -17,6 +17,7 @@ use ui::{ActiveTheme as _, Artwork, Button, Entrance, Springs, Sprung, TabBar, T
 use crate::chrome::{Aside, PlayerBar, Released, SessionsButton, Timeline};
 use crate::root::ui_font;
 use crate::shared;
+use crate::shared::now_playing::quality_badge;
 use crate::shared::transport::{LikeButton, Transport};
 use crate::shared::volume::{RisingVolume, VolumeHost, rising_volume};
 
@@ -257,6 +258,10 @@ impl MiniPlayer {
     fn track_details(&self, cx: &App) -> Div {
         let theme = *cx.theme();
         let track = self.playback.read(cx).shown_track(cx);
+        let quality = track
+            .is_some()
+            .then(|| quality_badge("mini-quality", &self.playback, cx))
+            .flatten();
         let title = track.as_ref().map_or_else(
             || t!("player-nothing-playing"),
             |track| track.name.clone().into(),
@@ -269,10 +274,19 @@ impl MiniPlayer {
             .when_some(track, |this, track| {
                 this.child(
                     div()
-                        .truncate()
-                        .text_size(theme.text(Text::Small))
-                        .text_color(theme.muted_foreground)
-                        .child(SharedString::from(track.artists)),
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(theme.text(Text::Small))
+                                .text_color(theme.muted_foreground)
+                                .child(SharedString::from(track.artists)),
+                        )
+                        .when_some(quality, |this, badge| this.child(badge)),
                 )
             })
     }

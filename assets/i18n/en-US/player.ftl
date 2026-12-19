@@ -93,6 +93,8 @@ play-resume = Resume
 signal-path-codec-alac = ALAC
 signal-path-codec-pcm = PCM
 signal-path-codec-other = Other codec
+player-quality-lossless = { $codec } { $depth }-bit · { $rate }
+player-quality-lossy = { $codec } { $bitrate } · { $rate }
 
 # comments
 comments-title = Comments

@@ -658,8 +658,24 @@ pub(super) fn encoding_label(offer: &Offer) -> SharedString {
         Encoding::Vorbis { kbps } => lossy("Ogg Vorbis", kbps),
         Encoding::Mp3 { kbps } => lossy("MP3", kbps),
         Encoding::Opus { kbps } => lossy("Opus", kbps),
-        // No service offers these. They name a local file's encoding in the signal path.
-        Encoding::Alac { .. } => t!("signal-path-codec-alac"),
+        Encoding::Alac { depth } => {
+            let rate = match offer.quality {
+                Quality::HiRes => "192",
+                _ => "48",
+            };
+            match offer.up_to {
+                true => t!(
+                    "settings-stream-quality-alac-up-to",
+                    depth = i64::from(depth),
+                    rate = rate
+                ),
+                false => t!(
+                    "settings-stream-quality-alac",
+                    depth = i64::from(depth),
+                    rate = rate
+                ),
+            }
+        }
         Encoding::Pcm { .. } => t!("signal-path-codec-pcm"),
         Encoding::Other => t!("signal-path-codec-other"),
     }

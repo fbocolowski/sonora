@@ -5,6 +5,7 @@
 //! on-demand FairPlay runtime provisioning for Lossless (24-bit/48 kHz) and Hi-Res Lossless
 //! (up to 24-bit/192 kHz) ALAC streams on Linux (`x86_64` and `aarch64`).
 
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -303,6 +304,7 @@ enum LoadedKind {
         adam_id: String,
         media: CbcsMedia,
         encoding: Encoding,
+        decoded_bits: Arc<AtomicU8>,
     },
     Plain(Media),
 }
@@ -370,6 +372,7 @@ impl Fetch for AppleLossless {
                 adam_id,
                 media,
                 encoding,
+                decoded_bits: Arc::new(AtomicU8::new(0)),
             },
             duration: details.duration.or(hls_duration),
             loudness: details.loudness,
@@ -386,7 +389,19 @@ impl Fetch for AppleLossless {
 
     fn encoding(&self, loaded: &Loaded) -> Option<Encoding> {
         match &loaded.kind {
-            LoadedKind::FairPlay { encoding, .. } => Some(*encoding),
+            LoadedKind::FairPlay {
+                encoding,
+                decoded_bits,
+                ..
+            } => {
+                let actual_bits = decoded_bits.load(Ordering::Acquire);
+                Some(match *encoding {
+                    Encoding::Alac { depth } => Encoding::Alac {
+                        depth: if actual_bits > 0 { actual_bits } else { depth },
+                    },
+                    other => other,
+                })
+            }
             LoadedKind::Plain(_) => None,
         }
     }
@@ -432,12 +447,20 @@ impl Fetch for AppleLossless {
                 }
                 Some(Decoded::new(decoder))
             }
-            LoadedKind::FairPlay { adam_id, media, .. } => {
+            LoadedKind::FairPlay {
+                adam_id,
+                media,
+                decoded_bits,
+                ..
+            } => {
                 let opening = Instant::now();
                 let decryptor = self.fairplay.decryptor();
                 let cancel = decryptor.canceller();
                 match FairPlaySource::open(media.clone(), adam_id.clone(), decryptor, cancel, at) {
                     Ok((source, spec)) => {
+                        if spec.bits > 0 {
+                            decoded_bits.store(spec.bits, Ordering::Release);
+                        }
                         log::info!(
                             "applelossless: opened {adam_id} ({} Hz, {} ch, {}-bit) in {:.2}s",
                             spec.sample_rate,

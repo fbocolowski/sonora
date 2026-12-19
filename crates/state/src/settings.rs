@@ -639,7 +639,7 @@ struct Playback {
 }
 
 /// The `[output]` table: the sound device and how it is opened.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 struct Output {
     /// The output device to play on, as a cpal device id, or `None` to follow the system's
@@ -652,8 +652,21 @@ struct Output {
     /// The buffer to ask the output device for, in frames, or `None` for Sonora's own. A device
     /// that does not allow it gets the nearest it does.
     buffer: Option<u32>,
-    /// Whether a direct output device is switched to the sample rate of each track that plays.
+    /// Whether the output device is switched automatically to the sample rate of each track.
     match_rate: bool,
+}
+
+impl Default for Output {
+    fn default() -> Self {
+        Self {
+            device: None,
+            rate: None,
+            buffer: None,
+            // On Linux, PipeWire/PulseAudio and ALSA direct devices can open each stream at the
+            // track's native sample rate so lossless/Hi-Res plays bit-perfect without resampling.
+            match_rate: cfg!(target_os = "linux"),
+        }
+    }
 }
 
 /// The `[equalizer]` table: the equalizer. Its profiles are files in the equalizer folder beside this one.

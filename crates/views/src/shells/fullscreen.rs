@@ -31,7 +31,7 @@ use crate::chrome::{
 };
 use crate::shared::artist_links::ArtistLinks as _;
 use crate::shared::menus::{CardMenu, ItemMenu};
-use crate::shared::now_playing::{title_page, track_details};
+use crate::shared::now_playing::{quality_badge, title_page, track_details};
 use crate::shared::seek::{EndClock, SeekTime, clock_ems, moved};
 use crate::shared::shell_swap::{COVER_FLIGHT, Phase, ShellSwap};
 use crate::shared::transport::{LikeButton, Transport};
@@ -916,6 +916,12 @@ impl FullscreenView {
                         .truncate()
                         .when(shadowed, |this| this.text_shadow(shadow)),
                     ),
+                )
+                .when_some(
+                    quality_badge("fullscreen-quality", &self.playback, cx),
+                    |this, badge| {
+                        this.child(div().flex().w_full().justify_center().mt_1p5().child(badge))
+                    },
                 )
             })
             .children(self.adder(cx))

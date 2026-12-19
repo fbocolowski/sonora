@@ -165,7 +165,7 @@ impl SettingsView {
     pub(super) fn match_rate_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let outputs = self.outputs.read(cx);
         let on = outputs.match_rate(cx);
-        let available = outputs.direct_chosen();
+        let available = outputs.can_match_rate();
         let locked = outputs.switching();
         let detail = match available {
             true => t!("settings-match-rate-detail"),

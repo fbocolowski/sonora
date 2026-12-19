@@ -1,13 +1,15 @@
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
-    App, Context, Entity, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Window, div,
+    App, Context, Entity, MouseButton, MouseDownEvent, Pixels, Point, SharedString, Stateful,
+    Window, div,
 };
 use i18n::t;
 use music::features::TrackOpensDetails;
-use router::Destination;
+use music::{Encoding, TrackSignal};
+use router::{Destination, SettingsPage, navigate};
 use state::{Playback, QueuePosition, Shelf, Sonora};
-use ui::{ActiveTheme as _, Badge, ClippedText, Perch, Pinnable, Sparkle, Tails as _};
+use ui::{ActiveTheme as _, Badge, ClippedText, Perch, Pinnable, Sparkle, Tails as _, tabular};
 
 use crate::shared::ahead::LinkAhead as _;
 use crate::shared::artist_links::ArtistLinks as _;
@@ -126,6 +128,41 @@ pub(crate) fn track_details<V: 'static>(
             .child(title)
             .child(actions),
     };
+    let quality = track
+        .is_some()
+        .then(|| quality_badge("now-playing-quality", playback, cx))
+        .flatten();
+    let subline = match (track.filter(|track| !track.artists.is_empty()), quality) {
+        (Some(track), quality) => Some(
+            div()
+                .flex()
+                .items_center()
+                .gap_1p5()
+                .min_w_0()
+                .when(centered, |this| this.justify_center())
+                .child(
+                    ui::InlineLinks::artists(
+                        "now-playing-artist",
+                        &track.artist_refs,
+                        track.artists.clone(),
+                        muted,
+                    )
+                    .text_size(artists)
+                    .truncate(),
+                )
+                .when_some(quality, |this, badge| this.child(badge)),
+        ),
+        (None, Some(badge)) => Some(
+            div()
+                .flex()
+                .items_center()
+                .min_w_0()
+                .when(centered, |this| this.justify_center())
+                .child(badge),
+        ),
+        (None, None) => None,
+    };
+
     div()
         .flex()
         .flex_col()
@@ -137,23 +174,76 @@ pub(crate) fn track_details<V: 'static>(
         .flex_1()
         .min_w_0()
         .child(headline)
-        // A track with no artist, as a radio station is, keeps its title centred beside the cover
-        .when_some(
-            track.filter(|track| !track.artists.is_empty()),
-            |this, track| {
-                this.child(
-                    ui::InlineLinks::artists(
-                        "now-playing-artist",
-                        &track.artist_refs,
-                        track.artists.clone(),
-                        muted,
-                    )
-                    .text_size(artists)
-                    .when(centered, |this| this.justify_center())
-                    .truncate(),
-                )
-            },
+        .children(subline)
+}
+
+/// Compact badge showing the live audio format and sample rate of the playing track
+/// (for example "ALAC 24-bit · 192 kHz" or "AAC 256 kbps · 44.1 kHz"). Clicking it opens
+/// Sound settings so the listener can inspect the full signal path.
+pub(crate) fn quality_badge(
+    id: &'static str,
+    playback: &Entity<Playback>,
+    cx: &App,
+) -> Option<Stateful<gpui::Div>> {
+    let signal = playback.read(cx).track_signal().flatten()?;
+    let label = quality_label(signal)?;
+    let lossless = matches!(
+        signal.encoding,
+        Some(Encoding::Alac { .. } | Encoding::Flac { .. } | Encoding::Pcm { .. })
+    );
+    let theme = cx.theme();
+    let badge = Badge::text(label.clone())
+        .font_features(tabular())
+        .when(lossless, |badge| {
+            badge
+                .bg(theme.primary.opacity(0.14))
+                .text_color(theme.primary)
+        });
+
+    Some(
+        div()
+            .id(id)
+            .role(Role::Button)
+            .aria_label(label)
+            .cursor_pointer()
+            .flex_none()
+            .on_click(|_, _, cx| navigate(Destination::Settings(SettingsPage::Sound), cx))
+            .child(badge),
+    )
+}
+
+fn quality_label(signal: &TrackSignal) -> Option<SharedString> {
+    if signal.rate == 0 && signal.encoding.is_none() {
+        return None;
+    }
+    let rate = t!("unit-khz", value = f64::from(signal.rate) / 1000.).to_string();
+    let lossless = |codec: SharedString, depth: u8| {
+        t!(
+            "player-quality-lossless",
+            codec = codec.to_string(),
+            depth = i64::from(depth),
+            rate = rate.clone()
         )
+    };
+    let lossy = |codec: &str, kbps: u32| {
+        let bitrate = t!("unit-kbps", value = i64::from(kbps)).to_string();
+        t!(
+            "player-quality-lossy",
+            codec = codec.to_owned(),
+            bitrate = bitrate,
+            rate = rate.clone()
+        )
+    };
+    Some(match signal.encoding {
+        Some(Encoding::Alac { depth }) => lossless(t!("signal-path-codec-alac"), depth),
+        Some(Encoding::Flac { depth, .. }) => lossless(SharedString::from("FLAC"), depth),
+        Some(Encoding::Pcm { depth }) => lossless(t!("signal-path-codec-pcm"), depth),
+        Some(Encoding::Aac { kbps }) => lossy("AAC", kbps),
+        Some(Encoding::Opus { kbps }) => lossy("Opus", kbps),
+        Some(Encoding::Vorbis { kbps }) => lossy("Vorbis", kbps),
+        Some(Encoding::Mp3 { kbps }) => lossy("MP3", kbps),
+        Some(Encoding::Other) | None => SharedString::from(rate),
+    })
 }
 
 /// The page the title of `track` opens: the song's own where its provider's songs stand on their

@@ -230,9 +230,25 @@ impl Outputs {
     }
 
     /// Whether the device chosen is played on directly, which is the only kind whose rate can be
-    /// switched.
+    /// switched on macOS and Windows.
     pub fn direct_chosen(&self) -> bool {
         self.chosen().is_some_and(output::is_direct)
+    }
+
+    /// Whether the chosen output can follow each track's sample rate. On Linux, PipeWire and
+    /// PulseAudio expose multiple stream rates in addition to direct ALSA devices.
+    pub fn can_match_rate(&self) -> bool {
+        if self.direct_chosen() {
+            return true;
+        }
+        #[cfg(target_os = "linux")]
+        {
+            self.current().is_none_or(|device| device.rates.len() > 1)
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
+        }
     }
 
     /// Whether a program that plays on its own, such as Soloist, plays on the saved device too. It
@@ -249,10 +265,13 @@ impl Outputs {
             .filter(|id| output::route(id).is_some())
     }
 
-    /// Whether the rate follows each track right now: it is turned on, and the stream open is on
-    /// a direct device.
+    /// Whether the rate follows each track right now: it is turned on, and the stream open can
+    /// switch rates (a direct device, or any multi-rate Linux output).
     pub fn following(&self, cx: &App) -> bool {
-        self.match_rate(cx) && self.current().is_some_and(|device| device.direct)
+        self.match_rate(cx)
+            && self.current().is_some_and(|device| {
+                device.direct || (cfg!(target_os = "linux") && device.rates.len() > 1)
+            })
     }
 
     /// Turns following each track's sample rate on or off, and saves it. The engines reopen,
