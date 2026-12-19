@@ -1,4 +1,5 @@
 mod accounts;
+mod challenge;
 mod cookie;
 mod credentials;
 
@@ -13,6 +14,7 @@ use gpui::{
 use ui::{Input, Menu, Picker, Scrollbar, SelectNext, SelectPrevious, Submit};
 
 pub(crate) use accounts::AccountPicker;
+pub(crate) use challenge::ChallengePrompt;
 pub(crate) use cookie::CookiePrompt;
 pub(crate) use credentials::{Credentials, CredentialsPrompt};
 

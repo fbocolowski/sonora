@@ -21,7 +21,7 @@ use super::{Group, SettingsView, Slot};
 use crate::shared::device_code::device_code;
 use crate::shared::local;
 use crate::shared::marks::ProviderMark;
-use crate::shared::popups::{AccountPicker, CookiePrompt, CredentialsPrompt};
+use crate::shared::popups::{AccountPicker, ChallengePrompt, CookiePrompt, CredentialsPrompt};
 use crate::shared::row_button::RowButton as _;
 use crate::shared::sign_in::SignInChoice as _;
 use crate::shared::text;
@@ -1325,6 +1325,7 @@ impl SettingsView {
 
     pub(super) fn abandon(&mut self, cx: &mut Context<Self>) {
         self.clear_secret(cx);
+        self.clear_challenge(cx);
         self.clear_credentials(cx);
         self.session
             .update(cx, |session, cx| session.cancel_sign_in(cx));
@@ -1430,6 +1431,26 @@ impl SettingsView {
     ) -> impl IntoElement {
         CookiePrompt::new(slug, provider, self.secret.clone())
             .on_submit(cx.listener(|this, _, _, cx| this.submit_secret(cx)))
+            .on_cancel(cx.listener(|this, _, _, cx| this.abandon(cx)))
+    }
+
+    pub(super) fn clear_challenge(&mut self, cx: &mut Context<Self>) {
+        self.challenge.update(cx, |input, cx| input.set_text("", cx));
+    }
+
+    pub(super) fn submit_challenge(&mut self, cx: &mut Context<Self>) {
+        let text = self.challenge.read(cx).text().to_string();
+        if text.trim().is_empty() {
+            return;
+        }
+        self.clear_challenge(cx);
+        self.session
+            .update(cx, |session, cx| session.submit_input(text, cx));
+    }
+
+    pub(super) fn challenge_prompt(&self, detail: String, cx: &mut Context<Self>) -> impl IntoElement {
+        ChallengePrompt::new(detail, self.challenge.clone())
+            .on_submit(cx.listener(|this, _, _, cx| this.submit_challenge(cx)))
             .on_cancel(cx.listener(|this, _, _, cx| this.abandon(cx)))
     }
 

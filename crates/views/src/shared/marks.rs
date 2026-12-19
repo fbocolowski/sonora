@@ -32,6 +32,7 @@ pub(crate) enum ProviderMark {
     Plex,
     Deezer,
     Apple,
+    AppleLossless,
     Tidal,
     Jellyfin,
     SoundCloud,
@@ -60,6 +61,7 @@ impl ProviderMark {
             "plex" => Self::Plex,
             "deezer" => Self::Deezer,
             "apple" => Self::Apple,
+            "applelossless" => Self::AppleLossless,
             "tidal" => Self::Tidal,
             "jellyfin" => Self::Jellyfin,
             "soundcloud" => Self::SoundCloud,
@@ -74,7 +76,7 @@ impl ProviderMark {
             Self::Subsonic => "icons/subsonic.svg",
             Self::Plex => "icons/plex.svg",
             Self::Deezer => "icons/deezer.svg",
-            Self::Apple => "icons/applemusic.svg",
+            Self::Apple | Self::AppleLossless => "icons/applemusic.svg",
             Self::Tidal => "icons/tidal.svg",
             Self::Jellyfin => "icons/jellyfin.svg",
             Self::SoundCloud => "icons/soundcloud.svg",
@@ -89,7 +91,7 @@ impl ProviderMark {
             Self::Spotify => rgb(SPOTIFY).into(),
             Self::YouTube => rgb(YOUTUBE).into(),
             Self::Deezer => rgb(DEEZER).into(),
-            Self::Apple => rgb(APPLE).into(),
+            Self::Apple | Self::AppleLossless => rgb(APPLE).into(),
             Self::Subsonic => rgb(SUBSONIC).into(),
             Self::Jellyfin => rgb(JELLYFIN).into(),
             Self::Plex => rgb(PLEX).into(),
@@ -112,6 +114,7 @@ impl ProviderMark {
     pub(crate) fn hint(self) -> Option<SharedString> {
         match self {
             Self::Subsonic => Some(t!("login-subsonic-hint")),
+            Self::AppleLossless => Some(t!("login-apple-lossless-hint")),
             _ => None,
         }
     }

@@ -1,0 +1,319 @@
+diff --git i/hybris/common/q/bionic/libc/bionic/page.h w/hybris/common/q/bionic/libc/bionic/page.h
+index 65faba4..1a88e01 100644
+--- i/hybris/common/q/bionic/libc/bionic/page.h
++++ w/hybris/common/q/bionic/libc/bionic/page.h
+@@ -33,11 +33,7 @@ inline size_t page_size() {
+ }
+ 
+ constexpr size_t max_page_size() {
+-#if defined(PAGE_SIZE)
+-  return PAGE_SIZE;
+-#else
+   return 65536;
+-#endif
+ }
+ 
+ // Returns the address of the page containing address 'x'.
+diff --git i/hybris/common/q/bionic/libc/platform/bionic/page.h w/hybris/common/q/bionic/libc/platform/bionic/page.h
+index e47bd4f..669b814 100644
+--- i/hybris/common/q/bionic/libc/platform/bionic/page.h
++++ w/hybris/common/q/bionic/libc/platform/bionic/page.h
+@@ -33,11 +33,7 @@ inline size_t page_size() {
+ }
+ 
+ constexpr size_t max_page_size() {
+-#if defined(PAGE_SIZE)
+-  return PAGE_SIZE;
+-#else
+   return 65536;
+-#endif
+ }
+ 
+ // Returns the address of the page containing address 'x'.
+diff --git i/hybris/common/q/bionic/libc/private/CFIShadow.h w/hybris/common/q/bionic/libc/private/CFIShadow.h
+index 1423d86..0458dfe 100644
+--- i/hybris/common/q/bionic/libc/private/CFIShadow.h
++++ w/hybris/common/q/bionic/libc/private/CFIShadow.h
+@@ -69,7 +69,7 @@ class CFIShadow {
+ 
+   // Shadow is 2 -> 2**kShadowGranularity.
+   static constexpr uintptr_t kShadowSize =
+-      align_up((kMaxTargetAddr >> (kShadowGranularity - 1)), PAGE_SIZE);
++      align_up((kMaxTargetAddr >> (kShadowGranularity - 1)), 65536);
+ 
+   // Returns offset inside the shadow region for an address.
+   static constexpr uintptr_t MemToShadowOffset(uintptr_t x) {
+diff --git i/hybris/common/q/bionic/libc/private/WriteProtected.h w/hybris/common/q/bionic/libc/private/WriteProtected.h
+index c079161..2a4a4ab 100644
+--- i/hybris/common/q/bionic/libc/private/WriteProtected.h
++++ w/hybris/common/q/bionic/libc/private/WriteProtected.h
+@@ -31,19 +31,19 @@
+ template <typename T>
+ union WriteProtectedContents {
+   T value;
+-  char padding[PAGE_SIZE];
++  char padding[65536];
+ 
+   WriteProtectedContents() = default;
+   BIONIC_DISALLOW_COPY_AND_ASSIGN(WriteProtectedContents);
+-} __attribute__((aligned(PAGE_SIZE)));
++} __attribute__((aligned(65536)));
+ 
+ // Write protected wrapper class that aligns its contents to a page boundary,
+ // and sets the memory protection to be non-writable, except when being modified
+ // explicitly.
+ template <typename T>
+ class WriteProtected {
+-  static_assert(sizeof(T) < PAGE_SIZE,
+-                "WriteProtected only supports contents up to PAGE_SIZE");
++  static_assert(sizeof(T) < 65536,
++                "WriteProtected only supports contents up to 65536");
+   static_assert(__is_pod(T), "WriteProtected only supports POD contents");
+ 
+   WriteProtectedContents<T> contents;
+@@ -57,7 +57,7 @@ class WriteProtected {
+     // multiple times by accident.
+     memset(&contents, 0, sizeof(contents));
+ 
+-    if (mprotect(&contents, PAGE_SIZE, PROT_READ)) {
++    if (mprotect(&contents, sizeof(contents), PROT_READ)) {
+       async_safe_fatal("failed to make WriteProtected nonwritable in initialize");
+     }
+   }
+@@ -72,12 +72,12 @@ class WriteProtected {
+ 
+   template <typename Mutator>
+   void mutate(Mutator mutator) {
+-    if (mprotect(&contents, PAGE_SIZE, PROT_READ | PROT_WRITE) != 0) {
++    if (mprotect(&contents, sizeof(contents), PROT_READ | PROT_WRITE) != 0) {
+       async_safe_fatal("failed to make WriteProtected writable in mutate: %s",
+                        strerror(errno));
+     }
+     mutator(&contents.value);
+-    if (mprotect(&contents, PAGE_SIZE, PROT_READ) != 0) {
++    if (mprotect(&contents, sizeof(contents), PROT_READ) != 0) {
+       async_safe_fatal("failed to make WriteProtected nonwritable in mutate: %s",
+                        strerror(errno));
+     }
+diff --git i/hybris/common/q/hybris_compat.h w/hybris/common/q/hybris_compat.h
+index b8155b7..ed76b2f 100644
+--- i/hybris/common/q/hybris_compat.h
++++ w/hybris/common/q/hybris_compat.h
+@@ -38,12 +38,26 @@ extern "C" size_t strlcat(char *dst, const char *src, size_t size);
+ 
+ #define ELF_ST_BIND(x)          ((x) >> 4)
+ 
+-#ifndef PAGE_SIZE
+-#define PAGE_SIZE 4096
+-#endif
++#include <sys/auxv.h>
++#include <unistd.h>
+ 
++static inline size_t hybris_host_page_size(void) {
++  static size_t ps = 0;
++  if (!ps) {
++    unsigned long v = getauxval(AT_PAGESZ);
++    ps = v ? (size_t)v : (size_t)sysconf(_SC_PAGESIZE);
++  }
++  return ps;
++}
++
++#undef PAGE_SIZE
++#define PAGE_SIZE (hybris_host_page_size())
++
++#undef PAGE_MASK
+ #define PAGE_MASK (~(PAGE_SIZE - 1))
+ 
++#define HYBRIS_MAX_PAGE_SIZE 65536
++
+ /*
+  * From bionic/libc/include/elf.h
+  *
+diff --git i/hybris/common/q/linker_block_allocator.cpp w/hybris/common/q/linker_block_allocator.cpp
+index 0f380fe..79a1f8b 100644
+--- i/hybris/common/q/linker_block_allocator.cpp
++++ w/hybris/common/q/linker_block_allocator.cpp
+@@ -37,8 +37,8 @@
+ 
+ #include "hybris_compat.h"
+ 
+-static constexpr size_t kAllocateSize = PAGE_SIZE * 100;
+-static_assert(kAllocateSize % PAGE_SIZE == 0, "Invalid kAllocateSize.");
++static constexpr size_t kAllocateSize = 65536 * 25;
++static_assert(kAllocateSize % 65536 == 0, "Invalid kAllocateSize.");
+ 
+ // the multiplier should be power of 2
+ static constexpr size_t round_up(size_t size, size_t multiplier) {
+diff --git i/hybris/common/q/linker_phdr.cpp w/hybris/common/q/linker_phdr.cpp
+index 4eb9620..7788a95 100644
+--- i/hybris/common/q/linker_phdr.cpp
++++ w/hybris/common/q/linker_phdr.cpp
+@@ -598,7 +598,128 @@ bool ElfReader::ReserveAddressSpace(address_space_params* address_space) {
+   return true;
+ }
+ 
++static bool NeedsCompat4kLoad(const ElfW(Phdr)* phdr_table, size_t phdr_num) {
++  if (PAGE_SIZE <= 4096) {
++    return false;
++  }
++  for (size_t i = 0; i < phdr_num; ++i) {
++    const ElfW(Phdr)* a = &phdr_table[i];
++    if (a->p_type != PT_LOAD) continue;
++    if (PAGE_OFFSET(a->p_vaddr) != PAGE_OFFSET(a->p_offset)) {
++      return true;
++    }
++    ElfW(Addr) a_start = PAGE_START(a->p_vaddr);
++    ElfW(Addr) a_end = PAGE_END(a->p_vaddr + a->p_memsz);
++    for (size_t j = i + 1; j < phdr_num; ++j) {
++      const ElfW(Phdr)* b = &phdr_table[j];
++      if (b->p_type != PT_LOAD) continue;
++      ElfW(Addr) b_start = PAGE_START(b->p_vaddr);
++      ElfW(Addr) b_end = PAGE_END(b->p_vaddr + b->p_memsz);
++      if (a_start < b_end && b_start < a_end) {
++        return true;
++      }
++    }
++  }
++  return false;
++}
++
++static int ApplyCompat4kProt(const ElfW(Phdr)* phdr_table, size_t phdr_count,
++                             ElfW(Addr) load_bias, int extra_prot_flags) {
++  ElfW(Addr) min_vaddr = 0;
++  ElfW(Addr) max_vaddr = 0;
++  size_t load_size = phdr_table_get_load_size(phdr_table, phdr_count, &min_vaddr, &max_vaddr);
++  if (load_size == 0) return 0;
++
++  size_t ps = PAGE_SIZE;
++  ElfW(Addr) range_start = min_vaddr + load_bias;
++  ElfW(Addr) range_end = max_vaddr + load_bias;
++
++  ElfW(Addr) run_start = range_start;
++  int run_prot = -1;
++
++  auto flush_run = [&](ElfW(Addr) run_end) -> int {
++    if (run_prot < 0 || run_end <= run_start) return 0;
++    if (mprotect(reinterpret_cast<void*>(run_start), run_end - run_start, run_prot) < 0) {
++      return -1;
++    }
++    if ((run_prot & PROT_EXEC) != 0) {
++      __builtin___clear_cache(reinterpret_cast<char*>(run_start),
++                              reinterpret_cast<char*>(run_end));
++    }
++    return 0;
++  };
++
++  for (ElfW(Addr) page = range_start; page < range_end; page += ps) {
++    int prot = 0;
++    for (size_t i = 0; i < phdr_count; ++i) {
++      const ElfW(Phdr)* phdr = &phdr_table[i];
++      if (phdr->p_type != PT_LOAD || phdr->p_memsz == 0) continue;
++      ElfW(Addr) s_start = PAGE_START(phdr->p_vaddr + load_bias);
++      ElfW(Addr) s_end = PAGE_END(phdr->p_vaddr + phdr->p_memsz + load_bias);
++      if (page >= s_start && page < s_end) {
++        prot |= PFLAGS_TO_PROT(phdr->p_flags);
++      }
++    }
++    if (prot == 0) {
++      prot = PROT_NONE;
++    } else {
++      if ((extra_prot_flags & PROT_WRITE) != 0) {
++        prot = (prot | PROT_WRITE) & ~PROT_EXEC;
++      }
++      if ((prot & PROT_EXEC) != 0) {
++        prot |= PROT_READ;
++      }
++    }
++    if (prot != run_prot) {
++      if (flush_run(page) < 0) return -1;
++      run_start = page;
++      run_prot = prot;
++    }
++  }
++  return flush_run(range_end);
++}
++
+ bool ElfReader::LoadSegments() {
++  if (NeedsCompat4kLoad(phdr_table_, phdr_num_)) {
++    if (file_size_ <= 0) {
++      DL_ERR("\"%s\" invalid file size: %" PRId64, name_.c_str(), file_size_);
++      return false;
++    }
++    void* mapped = mmap(load_start_, load_size_, PROT_READ | PROT_WRITE,
++                        MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++    if (mapped == MAP_FAILED) {
++      DL_ERR("couldn't map compat buffer for \"%s\": %s", name_.c_str(), strerror(errno));
++      return false;
++    }
++    for (size_t i = 0; i < phdr_num_; ++i) {
++      const ElfW(Phdr)* phdr = &phdr_table_[i];
++      if (phdr->p_type != PT_LOAD || phdr->p_filesz == 0) {
++        continue;
++      }
++      ElfW(Addr) file_end = phdr->p_offset + phdr->p_filesz;
++      if (file_end > static_cast<size_t>(file_size_)) {
++        DL_ERR("invalid ELF file \"%s\" load segment[%zd] past end of file", name_.c_str(), i);
++        return false;
++      }
++      uint8_t* dst = reinterpret_cast<uint8_t*>(phdr->p_vaddr + load_bias_);
++      size_t done = 0;
++      while (done < phdr->p_filesz) {
++        ssize_t n = TEMP_FAILURE_RETRY(pread64(
++            fd_, dst + done, phdr->p_filesz - done, file_offset_ + phdr->p_offset + done));
++        if (n <= 0) {
++          DL_ERR("couldn't pread \"%s\" segment %zd: %s", name_.c_str(), i, strerror(errno));
++          return false;
++        }
++        done += static_cast<size_t>(n);
++      }
++    }
++    if (ApplyCompat4kProt(phdr_table_, phdr_num_, load_bias_, 0) < 0) {
++      DL_ERR("couldn't protect compat segments for \"%s\": %s", name_.c_str(), strerror(errno));
++      return false;
++    }
++    return true;
++  }
++
+   for (size_t i = 0; i < phdr_num_; ++i) {
+     const ElfW(Phdr)* phdr = &phdr_table_[i];
+ 
+@@ -707,6 +828,9 @@ bool ElfReader::LoadSegments() {
+  */
+ static int _phdr_table_set_load_prot(const ElfW(Phdr)* phdr_table, size_t phdr_count,
+                                      ElfW(Addr) load_bias, int extra_prot_flags) {
++  if (NeedsCompat4kLoad(phdr_table, phdr_count)) {
++    return ApplyCompat4kProt(phdr_table, phdr_count, load_bias, extra_prot_flags);
++  }
+   const ElfW(Phdr)* phdr = phdr_table;
+   const ElfW(Phdr)* phdr_limit = phdr + phdr_count;
+ 
+@@ -809,6 +933,13 @@ static int _phdr_table_set_gnu_relro_prot(const ElfW(Phdr)* phdr_table, size_t p
+     //       that it starts on a page boundary.
+     ElfW(Addr) seg_page_start = PAGE_START(phdr->p_vaddr) + load_bias;
+     ElfW(Addr) seg_page_end   = PAGE_END(phdr->p_vaddr + phdr->p_memsz) + load_bias;
++    if (PAGE_SIZE > 4096) {
++      seg_page_start = PAGE_END(phdr->p_vaddr + load_bias);
++      seg_page_end   = PAGE_START(phdr->p_vaddr + phdr->p_memsz + load_bias);
++      if (seg_page_end <= seg_page_start) {
++        continue;
++      }
++    }
+ 
+     int ret = mprotect(reinterpret_cast<void*>(seg_page_start),
+                        seg_page_end - seg_page_start,
+diff --git i/hybris/common/q/linker_utils.cpp w/hybris/common/q/linker_utils.cpp
+index 1b52b0e..02535c7 100644
+--- i/hybris/common/q/linker_utils.cpp
++++ w/hybris/common/q/linker_utils.cpp
+@@ -235,10 +235,8 @@ bool parse_zip_path(const char* input_path, std::string* zip_path, std::string*
+   return true;
+ }
+ 
+-constexpr off64_t kPageMask = ~static_cast<off64_t>(PAGE_SIZE-1);
+-
+ off64_t page_start(off64_t offset) {
+-  return offset & kPageMask;
++  return offset & ~static_cast<off64_t>(PAGE_SIZE - 1);
+ }
+ 
+ bool safe_add(off64_t* out, off64_t a, size_t b) {

@@ -26,6 +26,7 @@ i18n.workspace = true
 icons.workspace = true
 music = { workspace = true, features = ["widevine"] }
 apple.workspace = true
+fairplay.workspace = true
 deezer.workspace = true
 jellyfin.workspace = true
 local.workspace = true

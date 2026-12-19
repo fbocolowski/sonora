@@ -83,12 +83,19 @@ pub struct Decoded(Inner);
 enum Inner {
     Whole(rodio::Decoder<'static, Media>),
     Trimmed(Trimmed<rodio::Decoder<'static, Media>>),
+    Custom(Box<dyn Source + Send>),
 }
 
 impl Decoded {
     /// Every sample `decoder` yields.
     pub fn new(decoder: rodio::Decoder<'static, Media>) -> Self {
         Self(Inner::Whole(decoder))
+    }
+
+    /// A custom PCM sample source decoded outside rodio's container demuxer (such as
+    /// FairPlay CBCS fMP4 lossless streams).
+    pub fn from_source(source: impl Source + Send + 'static) -> Self {
+        Self(Inner::Custom(Box::new(source)))
     }
 
     /// The samples of `decoder` from `skip` on, and only the `take` that follow when it is
@@ -105,6 +112,7 @@ impl Decoded {
         match &self.0 {
             Inner::Whole(decoder) => decoder.channels().get(),
             Inner::Trimmed(trimmed) => trimmed.channels().get(),
+            Inner::Custom(source) => source.channels().get(),
         }
     }
 
@@ -112,6 +120,7 @@ impl Decoded {
         match &self.0 {
             Inner::Whole(decoder) => decoder.sample_rate().get(),
             Inner::Trimmed(trimmed) => trimmed.sample_rate().get(),
+            Inner::Custom(source) => source.sample_rate().get(),
         }
     }
 
@@ -119,6 +128,7 @@ impl Decoded {
         match &mut self.0 {
             Inner::Whole(decoder) => decoder.try_seek(position),
             Inner::Trimmed(trimmed) => trimmed.try_seek(position),
+            Inner::Custom(source) => source.try_seek(position),
         }
     }
 
@@ -128,13 +138,22 @@ impl Decoded {
         match &mut self.0 {
             Inner::Whole(decoder) => fill(decoder, wanted, gain, samples),
             Inner::Trimmed(trimmed) => fill(trimmed, wanted, gain, samples),
+            Inner::Custom(source) => fill(source.as_mut(), wanted, gain, samples),
         }
     }
 }
 
 /// [`Decoded::take`] for one kind of source.
-fn fill(source: &mut impl Source, wanted: usize, gain: f32, mut samples: Vec<f32>) -> Vec<f32> {
-    for sample in source.by_ref().take(wanted) {
+fn fill(
+    source: &mut (impl Source + ?Sized),
+    wanted: usize,
+    gain: f32,
+    mut samples: Vec<f32>,
+) -> Vec<f32> {
+    for _ in 0..wanted {
+        let Some(sample) = source.next() else {
+            break;
+        };
         samples.push(sample * gain);
     }
     samples

@@ -21,6 +21,7 @@ cli = { path = "crates/cli" }
 deezer = { path = "crates/deezer" }
 embed = { path = "crates/embed" }
 engine = { path = "crates/engine" }
+fairplay = { path = "crates/fairplay" }
 i18n = { path = "crates/i18n" }
 icons = { path = "crates/icons" }
 input = { path = "crates/input" }

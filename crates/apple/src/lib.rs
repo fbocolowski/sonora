@@ -16,6 +16,7 @@ mod auth;
 mod client;
 mod credits;
 mod links;
+mod lossless;
 mod playback;
 mod recommend;
 mod stream;
@@ -36,6 +37,7 @@ use music::{
 };
 
 pub use client::AppleClient;
+pub use lossless::AppleLosslessProvider;
 pub use music::cenc::Media;
 
 /// The account token a run without a window uses: whatever `SONORA_APPLE_MEDIA_USER_TOKEN`

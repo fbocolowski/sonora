@@ -2,7 +2,9 @@ use std::time::Instant;
 
 use crate::shared::device_code::device_code;
 use crate::shared::marks::ProviderMark;
-use crate::shared::popups::{AccountPicker, CookiePrompt, Credentials, CredentialsPrompt};
+use crate::shared::popups::{
+    AccountPicker, ChallengePrompt, CookiePrompt, Credentials, CredentialsPrompt,
+};
 use gpui::accesskit::Role;
 use gpui::prelude::*;
 use gpui::{
@@ -61,6 +63,7 @@ pub struct LoginView {
     session: Entity<Session>,
     usage: Entity<Usage>,
     secret: Entity<Input>,
+    challenge: Entity<Input>,
     credentials: Credentials,
     credentials_for: Option<&'static str>,
     manual_secret: Option<(&'static str, &'static str)>,
@@ -89,6 +92,7 @@ impl LoginView {
             session,
             usage,
             secret: cx.new(|cx| Input::new("login-cookie-hint", cx)),
+            challenge: cx.new(|cx| Input::new("login-challenge-hint", cx)),
             credentials: Credentials::new(cx),
             credentials_for: None,
             manual_secret: None,
@@ -123,6 +127,7 @@ impl LoginView {
     fn abandon(&mut self, cx: &mut Context<Self>) {
         self.acted(cx);
         self.clear_secret(cx);
+        self.clear_challenge(cx);
         self.clear_credentials(cx);
         self.session
             .update(cx, |session, cx| session.cancel_sign_in(cx));
@@ -142,6 +147,21 @@ impl LoginView {
     fn clear_secret(&mut self, cx: &mut Context<Self>) {
         self.manual_secret = None;
         self.secret.update(cx, |input, cx| input.set_text("", cx));
+    }
+
+    fn clear_challenge(&mut self, cx: &mut Context<Self>) {
+        self.challenge.update(cx, |input, cx| input.set_text("", cx));
+    }
+
+    fn submit_challenge(&mut self, cx: &mut Context<Self>) {
+        let text = self.challenge.read(cx).text().to_string();
+        if text.trim().is_empty() {
+            return;
+        }
+        self.acted(cx);
+        self.clear_challenge(cx);
+        self.session
+            .update(cx, |session, cx| session.submit_input(text, cx));
     }
 
     fn abandon_credentials(&mut self, cx: &mut Context<Self>) {
@@ -591,6 +611,12 @@ impl LoginView {
             .on_submit(cx.listener(|this, _, _, cx| this.submit_secret(cx)))
             .on_cancel(cx.listener(|this, _, _, cx| this.abandon(cx)))
     }
+
+    fn challenge_prompt(&self, detail: String, cx: &mut Context<Self>) -> impl IntoElement {
+        ChallengePrompt::new(detail, self.challenge.clone())
+            .on_submit(cx.listener(|this, _, _, cx| this.submit_challenge(cx)))
+            .on_cancel(cx.listener(|this, _, _, cx| this.abandon(cx)))
+    }
 }
 
 impl Render for LoginView {
@@ -633,6 +659,9 @@ impl Render for LoginView {
             }
             SessionState::Restoring => t!("login-restoring"),
 
+            SessionState::Authorizing(Some(SignInPrompt::Status(msg))) => {
+                SharedString::from(msg.clone())
+            }
             SessionState::Authorizing(_) => t!("login-authorizing"),
             SessionState::SignedIn(profile) => t!("login-signed-in", name = &profile.display_name),
         };
@@ -648,6 +677,10 @@ impl Render for LoginView {
             Some(SignInPrompt::Code { code, url }) => Some((code.clone(), url.clone())),
             _ => None,
         };
+        let challenge = match &prompt {
+            Some(SignInPrompt::Challenge(detail)) => Some(detail.clone()),
+            _ => None,
+        };
         let url = match prompt {
             Some(SignInPrompt::Url(url)) => Some(url),
             _ => None,
@@ -656,6 +689,7 @@ impl Render for LoginView {
         // only one dialog is ever up: a prompt the sign-in raised hides the choice behind it
         let taken = accounts.is_some()
             || code.is_some()
+            || challenge.is_some()
             || manual_secret.is_some()
             || self.credentials_for.is_some();
         let choosing = self.choosing.filter(|_| !taken);
@@ -761,6 +795,9 @@ impl Render for LoginView {
             })
             .when_some(code, |this, (code, url)| {
                 this.child(self.code_prompt(code, url, cx).into_any_element())
+            })
+            .when_some(challenge, |this, detail| {
+                this.child(self.challenge_prompt(detail, cx).into_any_element())
             })
             .when_some(choosing, |this, (slug, provider)| {
                 this.child(self.choice_prompt(slug, provider, cx).into_any_element())

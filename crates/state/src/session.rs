@@ -1336,7 +1336,7 @@ impl Session {
             self.window = None;
             input.send(text).ok();
             if let SessionState::Authorizing(Some(
-                SignInPrompt::Secret | SignInPrompt::Accounts(..),
+                SignInPrompt::Secret | SignInPrompt::Accounts(..) | SignInPrompt::Challenge(..),
             )) = &self.state
             {
                 self.state = SessionState::Authorizing(None);

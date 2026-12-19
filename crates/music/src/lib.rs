@@ -1291,6 +1291,10 @@ pub enum SignInPrompt {
     /// provider notices the end of the sign-in itself, so nothing is handed back.
     Window(String),
     Secret,
+    /// A text challenge (such as a two-factor verification code) that the user answers by typing.
+    Challenge(String),
+    /// Progress text shown while sign-in prepares (for example downloading runtime libraries).
+    Status(String),
 }
 
 pub type PromptSink = Arc<dyn Fn(SignInPrompt) + Send + Sync>;

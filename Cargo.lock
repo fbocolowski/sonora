@@ -294,6 +294,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "engine",
+ "fairplay",
  "fastrand",
  "futures",
  "jiff 1.1.1",
@@ -2210,6 +2211,24 @@ name = "extended"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
+
+[[package]]
+name = "fairplay"
+version = "0.55.0"
+dependencies = [
+ "anyhow",
+ "cc",
+ "dirs 7.0.0",
+ "libc",
+ "log",
+ "reqwest 0.13.5",
+ "rodio",
+ "serde",
+ "serde_json",
+ "sha2",
+ "symphonia",
+ "tempfile",
+]
 
 [[package]]
 name = "fallible-iterator"
@@ -7363,6 +7382,7 @@ dependencies = [
  "dirs 7.0.0",
  "embed",
  "env_logger",
+ "fairplay",
  "futures",
  "gpui",
  "gpui_platform",

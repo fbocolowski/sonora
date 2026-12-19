@@ -316,6 +316,7 @@ pub struct SettingsView {
     credentials: Credentials,
     credentials_for: Option<&'static str>,
     secret: Entity<Input>,
+    challenge: Entity<Input>,
     manual_secret: Option<(&'static str, &'static str)>,
     scrobbling: Entity<Scrobbling>,
     scrobble_first: Entity<Input>,
@@ -560,6 +561,7 @@ impl SettingsView {
             credentials: Credentials::new(cx),
             credentials_for: None,
             secret: cx.new(|cx| Input::new("login-cookie-hint", cx)),
+            challenge: cx.new(|cx| Input::new("login-challenge-hint", cx)),
             manual_secret: None,
             sign_in_for: None,
             focus,
@@ -1979,6 +1981,10 @@ impl Render for SettingsView {
             }
             _ => None,
         };
+        let challenge = match self.session.read(cx).state() {
+            SessionState::Authorizing(Some(SignInPrompt::Challenge(detail))) => Some(detail.clone()),
+            _ => None,
+        };
         if self.sign_in_running && !self.session.read(cx).is_pending() {
             self.sign_in_running = false;
             self.sign_in_for = None;
@@ -1994,6 +2000,7 @@ impl Render for SettingsView {
         // it, and the choice holds the veil until that prompt arrives
         let taken = accounts.is_some()
             || code.is_some()
+            || challenge.is_some()
             || manual_secret.is_some()
             || self.credentials_for.is_some();
         let sign_in_for = self.sign_in_for.filter(|_| !taken);
@@ -2061,6 +2068,9 @@ impl Render for SettingsView {
             })
             .when_some(code, |this, (code, url)| {
                 this.child(self.code_prompt(code, url, cx).into_any_element())
+            })
+            .when_some(challenge, |this, detail| {
+                this.child(self.challenge_prompt(detail, cx).into_any_element())
             })
             .when_some(manual_secret, |this, (slug, provider)| {
                 this.child(self.secret_prompt(slug, provider, cx).into_any_element())

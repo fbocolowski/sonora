@@ -16,9 +16,10 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 /// services and are never reshaped to another source's lines.
 const TRUST: u32 = 120;
 /// The track id parameters Unison resolves through BiniLink, by the provider kind they belong to.
-const LINKED: [(&str, &str); 3] = [
+const LINKED: [(&str, &str); 4] = [
     ("spotify", "spotify"),
     ("apple", "apple_music"),
+    ("applelossless", "apple_music"),
     ("tidal", "tidal"),
 ];
 const AGENT: &str = concat!(

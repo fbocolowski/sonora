@@ -144,17 +144,22 @@ fn main() -> ExitCode {
             spotify::SpotifyProvider::from_env()
                 .with_browser_confirmation(|| i18n::t!("login-browser-confirmed").to_string()),
         );
-        let providers: Vec<Arc<dyn music::MusicProvider>> = vec![
+        let mut providers: Vec<Arc<dyn music::MusicProvider>> = vec![
             Arc::new(youtube::YouTubeProvider::new()),
             spotify.clone(),
             Arc::new(apple::AppleProvider::new()),
-            Arc::new(tidal::TidalProvider::new()),
+        ];
+        if fairplay::is_supported() {
+            providers.push(Arc::new(apple::AppleLosslessProvider::new()));
+        }
+        providers.extend([
+            Arc::new(tidal::TidalProvider::new()) as Arc<dyn music::MusicProvider>,
             Arc::new(deezer::DeezerProvider::new()),
             Arc::new(jellyfin::JellyfinProvider::new()),
             Arc::new(plex::PlexProvider::new()),
             Arc::new(subsonic::SubsonicProvider::new()),
             Arc::new(soundcloud::SoundCloudProvider::new()),
-        ];
+        ]);
         let local_provider: Arc<dyn music::MusicProvider> = Arc::new(local::LocalProvider::new(
             dirs::cache_dir()
                 .unwrap_or_else(std::env::temp_dir)
@@ -289,6 +294,7 @@ fn main() -> ExitCode {
 
         cx.activate(true);
     });
+    fairplay::exit_if_started(0);
     ExitCode::SUCCESS
 }
 
